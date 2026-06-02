@@ -1,34 +1,45 @@
 import { readFile } from "node:fs/promises";
+import path from "node:path";
 import { NextResponse } from "next/server";
 
 const IMAGE_MAP = {
-  "restauracion-1":
-    "C:/Users/alfre/.cursor/projects/c-Users-alfre-OneDrive-Escritorio-Talleres-ferauto/assets/c__Users_alfre_AppData_Roaming_Cursor_User_workspaceStorage_empty-window_images_image-db1d1973-5757-45cf-ae2f-3bc3fafa330c.png",
-  "restauracion-2":
-    "C:/Users/alfre/.cursor/projects/c-Users-alfre-OneDrive-Escritorio-Talleres-ferauto/assets/c__Users_alfre_AppData_Roaming_Cursor_User_workspaceStorage_empty-window_images_image-78d6d0e1-3174-4da8-9b03-5763a2f590c4.png",
-  "restauracion-3":
-    "C:/Users/alfre/.cursor/projects/c-Users-alfre-OneDrive-Escritorio-Talleres-ferauto/assets/c__Users_alfre_AppData_Roaming_Cursor_User_workspaceStorage_empty-window_images_image-83f5d716-6a50-4036-b98b-6490c406bb18.png",
-  "restauracion-final-1":
-    "C:/Users/alfre/.cursor/projects/c-Users-alfre-OneDrive-Escritorio-Talleres-ferauto/assets/c__Users_alfre_AppData_Roaming_Cursor_User_workspaceStorage_empty-window_images_image-d64220d2-580e-4ffd-a3bd-13be170052d1.png",
-  "restauracion-final-2":
-    "C:/Users/alfre/.cursor/projects/c-Users-alfre-OneDrive-Escritorio-Talleres-ferauto/assets/c__Users_alfre_AppData_Roaming_Cursor_User_workspaceStorage_empty-window_images_image-9b7520e4-bcb8-4109-a1d0-f219ea74e1b2.png",
-  "multimedia-1":
-    "C:/Users/alfre/.cursor/projects/c-Users-alfre-OneDrive-Escritorio-Talleres-ferauto/assets/c__Users_alfre_AppData_Roaming_Cursor_User_workspaceStorage_empty-window_images_image-e9afb79b-8783-4ef9-baff-dcb451d3e3bd.png",
-  "multimedia-2":
-    "C:/Users/alfre/.cursor/projects/c-Users-alfre-OneDrive-Escritorio-Talleres-ferauto/assets/c__Users_alfre_AppData_Roaming_Cursor_User_workspaceStorage_empty-window_images_image-7ae51c76-c274-4a84-9038-dd8ed935c3e5.png",
-  "mantenimiento":
-    "C:/Users/alfre/.cursor/projects/c-Users-alfre-OneDrive-Escritorio-Talleres-ferauto/assets/c__Users_alfre_AppData_Roaming_Cursor_User_workspaceStorage_empty-window_images_image-05fc171c-185a-4c01-9d5c-050db7633aeb.png",
-  "equipo-taller":
-    "C:/Users/alfre/.cursor/projects/c-Users-alfre-OneDrive-Escritorio-Talleres-ferauto/assets/c__Users_alfre_AppData_Roaming_Cursor_User_workspaceStorage_empty-window_images_image-90c656e2-b892-4bec-910e-549200eff912.png",
-  logo:
-    "C:/Users/alfre/.cursor/projects/c-Users-alfre-OneDrive-Escritorio-Talleres-ferauto/assets/c__Users_alfre_AppData_Roaming_Cursor_User_workspaceStorage_empty-window_images_image-5f578050-7441-48bb-b83b-fcc112e3a519.png"
+  "restauracion-1": "restauracion-1.png",
+  "restauracion-2": "restauracion-2.png",
+  "restauracion-3": "restauracion-3.png",
+  "restauracion-final-1": "restauracion-final-1.png",
+  "restauracion-final-2": "restauracion-final-2.png",
+  "multimedia-1": "multimedia-1.png",
+  "multimedia-2": "multimedia-2.png",
+  "mantenimiento": "mantenimiento.jpg",
+  "equipo-taller": "equipo-taller.png",
+  logo: "logo.jpg"
 };
 
+function renderPlaceholderSvg(label) {
+  const safeLabel = String(label).replace(/[^a-zA-Z0-9- ]/g, "").slice(0, 48) || "imagen";
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800" viewBox="0 0 1200 800" role="img" aria-label="${safeLabel}">
+  <defs>
+    <linearGradient id="bg" x1="0" x2="1" y1="0" y2="1">
+      <stop offset="0%" stop-color="#fff7ed"/>
+      <stop offset="100%" stop-color="#ffedd5"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="800" fill="url(#bg)"/>
+  <circle cx="220" cy="160" r="120" fill="#fdba74" opacity="0.4"/>
+  <circle cx="980" cy="640" r="180" fill="#fb923c" opacity="0.28"/>
+  <text x="50%" y="48%" text-anchor="middle" font-family="Arial, sans-serif" font-size="48" fill="#9a3412">Foto pendiente</text>
+  <text x="50%" y="57%" text-anchor="middle" font-family="Arial, sans-serif" font-size="32" fill="#c2410c">${safeLabel}</text>
+</svg>`;
+}
+
 export async function GET(_request, { params }) {
-  const imagePath = IMAGE_MAP[params.id];
-  if (!imagePath) {
+  const imageFile = IMAGE_MAP[params.id];
+  if (!imageFile) {
     return NextResponse.json({ error: "Imagen no encontrada" }, { status: 404 });
   }
+
+  const imagePath = path.join(process.cwd(), "public", "images", imageFile);
 
   try {
     const buffer = await readFile(imagePath);
@@ -39,6 +50,12 @@ export async function GET(_request, { params }) {
       }
     });
   } catch {
-    return NextResponse.json({ error: "No se pudo cargar la imagen" }, { status: 500 });
+    const svg = renderPlaceholderSvg(params.id);
+    return new Response(svg, {
+      headers: {
+        "Content-Type": "image/svg+xml; charset=utf-8",
+        "Cache-Control": "no-store"
+      }
+    });
   }
 }
