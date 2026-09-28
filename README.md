@@ -1,62 +1,96 @@
-# Talleres Ferauto Web
+# FlowPilot
 
-Landing de conversion para `Talleres Ferauto Castuera` con `Next.js + React + Tailwind`.
+FlowPilot is an English-language portfolio project that demonstrates a focused customer-operations workflow. It captures a lead, validates and prioritizes it, routes it through replaceable email and CRM adapters, and can continue the conversation through WhatsApp.
 
-## Funcionalidades
-- Landing moderna orientada a conversion.
-- Formulario de presupuesto con validacion y proteccion anti-spam.
-- Integracion real de leads:
-  - Email via Resend.
-  - CRM via webhook.
-- WhatsApp:
-  - Enlace directo prellenado para reserva.
-  - Webhook para respuestas automaticas (Twilio o Meta Cloud API).
-- SEO local (metadata, JSON-LD, robots y sitemap).
+This is not paid client work, a live business, or a fully production-ready product. It is intentionally small enough to explain and audit.
 
-## Desarrollo local
+## What is included
+
+- Responsive customer-operations landing page and example dashboard
+- `POST /api/leads` with bounded JSON input, strict field validation, a honeypot, priority detection, and rate limiting
+- Resend email and generic HTTPS CRM webhook adapters
+- Optional `wa.me` link generation
+- Twilio and Meta WhatsApp webhook handling
+- Twilio request-signature, Meta verification-token, and Meta payload-signature checks
+- Node test coverage for validation, priority, HTML escaping, rate limiting, and signatures
+- ESLint, production build, and GitHub Actions CI
+
+No original business photos, customer vehicles, personal testimonials, addresses, or phone numbers are published.
+
+## Architecture
+
+```text
+Browser form
+    │
+    ▼
+POST /api/leads ── validation ── priority ── rate limiter
+    │                                      (injectable port)
+    ├── ResendEmailAdapter
+    ├── WebhookCrmAdapter
+    └── WhatsApp deep link
+
+Twilio / Meta
+    │ signed webhook
+    ▼
+/api/whatsapp-webhook ── signature check ── bounded parsing ── reply
+```
+
+Routes own HTTP concerns. `lib/lead-utils.js` contains deterministic validation and formatting. `lib/integrations.js` isolates external providers behind small adapters. `lib/webhook-security.js` performs signature verification against the raw request. `lib/rate-limit.js` exposes a `consume(key)` contract so the default implementation can be replaced without changing the route.
+
+## Local development
+
+Requires Node.js 20.9 or newer.
+
 ```bash
 npm install
+cp .env.example .env.local
 npm run dev
 ```
 
-## Variables de entorno
-1. Copia `.env.example` a `.env.local`.
-2. Completa credenciales de email, CRM y proveedor WhatsApp.
+Open <http://localhost:3000>.
 
-## Despliegue en Vercel
-1. Sube el repositorio a GitHub.
-2. En Vercel, importa el proyecto.
-3. Configura todas las variables de entorno de `.env.example`.
-4. Deploy.
-5. Configura webhook de WhatsApp:
-   - Twilio: URL `https://TU_DOMINIO/api/whatsapp-webhook`
-   - Meta: URL `https://TU_DOMINIO/api/whatsapp-webhook`, verify token = `META_VERIFY_TOKEN`
+Quality checks:
 
-## Flujo de lead
-1. Usuario envia formulario.
-2. API `/api/leads` valida + clasifica prioridad.
-3. API envia lead a email y CRM.
-4. API devuelve URL WhatsApp prellenada para confirmar reserva.
-5. (Opcional) Bot envia acuse automatico por WhatsApp al cliente.
-
-## Galeria de fotos
-- La galeria prioriza `public/images/` y usa fallback automatico a `app/api/gallery/[id]` en desarrollo.
-- Copia sugerida de fotos a `public/images/` (PowerShell):
-```powershell
-New-Item -ItemType Directory -Force -Path ".\public\images"
-Copy-Item "C:\Users\alfre\.cursor\projects\c-Users-alfre-OneDrive-Escritorio-Talleres-ferauto\assets\c__Users_alfre_AppData_Roaming_Cursor_User_workspaceStorage_empty-window_images_image-db1d1973-5757-45cf-ae2f-3bc3fafa330c.png" ".\public\images\restauracion-1.png"
-Copy-Item "C:\Users\alfre\.cursor\projects\c-Users-alfre-OneDrive-Escritorio-Talleres-ferauto\assets\c__Users_alfre_AppData_Roaming_Cursor_User_workspaceStorage_empty-window_images_image-78d6d0e1-3174-4da8-9b03-5763a2f590c4.png" ".\public\images\restauracion-2.png"
-Copy-Item "C:\Users\alfre\.cursor\projects\c-Users-alfre-OneDrive-Escritorio-Talleres-ferauto\assets\c__Users_alfre_AppData_Roaming_Cursor_User_workspaceStorage_empty-window_images_image-83f5d716-6a50-4036-b98b-6490c406bb18.png" ".\public\images\restauracion-3.png"
-Copy-Item "C:\Users\alfre\.cursor\projects\c-Users-alfre-OneDrive-Escritorio-Talleres-ferauto\assets\c__Users_alfre_AppData_Roaming_Cursor_User_workspaceStorage_empty-window_images_image-d64220d2-580e-4ffd-a3bd-13be170052d1.png" ".\public\images\restauracion-final-1.png"
-Copy-Item "C:\Users\alfre\.cursor\projects\c-Users-alfre-OneDrive-Escritorio-Talleres-ferauto\assets\c__Users_alfre_AppData_Roaming_Cursor_User_workspaceStorage_empty-window_images_image-9b7520e4-bcb8-4109-a1d0-f219ea74e1b2.png" ".\public\images\restauracion-final-2.png"
-Copy-Item "C:\Users\alfre\.cursor\projects\c-Users-alfre-OneDrive-Escritorio-Talleres-ferauto\assets\c__Users_alfre_AppData_Roaming_Cursor_User_workspaceStorage_empty-window_images_image-e9afb79b-8783-4ef9-baff-dcb451d3e3bd.png" ".\public\images\multimedia-1.png"
-Copy-Item "C:\Users\alfre\.cursor\projects\c-Users-alfre-OneDrive-Escritorio-Talleres-ferauto\assets\c__Users_alfre_AppData_Roaming_Cursor_User_workspaceStorage_empty-window_images_image-7ae51c76-c274-4a84-9038-dd8ed935c3e5.png" ".\public\images\multimedia-2.png"
-Copy-Item "C:\Users\alfre\.cursor\projects\c-Users-alfre-OneDrive-Escritorio-Talleres-ferauto\assets\c__Users_alfre_AppData_Roaming_Cursor_User_workspaceStorage_empty-window_images_image-05fc171c-185a-4c01-9d5c-050db7633aeb.png" ".\public\images\mantenimiento.png"
-```
-
-## Ver la web en local
 ```bash
-npm install
-npm run dev
+npm test
+npm run lint
+npm run build
 ```
-Abrir `http://localhost:3000`.
+
+## Configuration
+
+See `.env.example`. Keep real credentials in the deployment platform, never in Git.
+
+- Configure the Resend variables to deliver email.
+- Set `CRM_WEBHOOK_URL` to a credential-free HTTPS URL. Use `CRM_WEBHOOK_TOKEN` for bearer authentication.
+- Set `FLOWPILOT_WHATSAPP_NUMBER` to enable the post-submit `wa.me` link.
+- For Twilio, configure the public webhook URL and set the exact same URL in `WEBHOOK_PUBLIC_URL`; Twilio includes the URL in its signature.
+- For Meta, configure both `META_VERIFY_TOKEN` and `META_APP_SECRET`.
+
+When a signing secret is configured, an absent or invalid signature is rejected. In production, missing Twilio or Meta signing secrets fail closed with a service-unavailable response. Development permits unsigned webhook payloads only when the corresponding secret is absent, making local fixture testing possible.
+
+## Security decisions
+
+- Request bodies and every accepted field are length-bounded.
+- Inputs must be strings; phone and email fields receive format checks.
+- User content is HTML-escaped before entering email markup.
+- Integration responses expose only coarse delivery states, not provider bodies, credentials, or exception details.
+- CRM URLs must use HTTPS and may not embed credentials.
+- HMAC values and verification tokens use timing-safe comparison.
+- Meta signatures are calculated over the unmodified raw body.
+- Twilio signatures include the externally visible URL and sorted form fields.
+- Security headers are set in `next.config.mjs`.
+
+## Known limitations
+
+- The default rate limiter is process-local. It is useful for local development and a single long-lived process, but **not globally consistent on serverless or horizontally scaled deployments**. Inject a Redis/Upstash-backed implementation of `consume(key)` before treating rate limits as an abuse-control boundary.
+- Webhook events are not persisted or deduplicated. Providers can retry, so production handling needs an event store and idempotency keys.
+- Lead delivery is best effort and synchronous. A production system should enqueue accepted leads, retry with backoff, add dead-letter handling, and expose internal delivery observability.
+- There is no authentication, operator dashboard, consent ledger, retention policy, deletion workflow, or regional compliance configuration.
+- Priority detection is deterministic keyword matching, not a calibrated classification model.
+- Provider API versions, WhatsApp template rules, and webhook schemas must be monitored over time.
+- The CRM allowlist is deployment-controlled, not hardcoded. High-assurance deployments should enforce an explicit destination allowlist and egress policy.
+
+## License
+
+MIT. See `LICENSE`.

@@ -3,26 +3,25 @@ import { SITE_CONFIG } from "@/lib/site-config";
 
 export const metadata = {
   metadataBase: new URL(SITE_CONFIG.siteUrl),
-  title: "Talleres Ferauto Castuera | Taller mecánico",
+  title: "FlowPilot | Customer operations, in motion",
   description:
-    "Talleres Ferauto Castuera: mecánica general, diagnosis, mantenimiento, frenos y neumáticos. Solicita presupuesto y reserva por WhatsApp.",
+    "A portfolio implementation for capturing, prioritizing, and routing customer inquiries.",
   alternates: {
     canonical: "/"
   },
   openGraph: {
-    title: "Talleres Ferauto Castuera",
-    description:
-      "Servicio mecánico profesional con presupuesto claro y reserva por WhatsApp.",
+    title: "FlowPilot",
+    description: "A focused customer operations workflow portfolio project.",
     url: SITE_CONFIG.siteUrl,
-    siteName: "Talleres Ferauto Castuera",
-    locale: "es_ES",
+    siteName: "FlowPilot",
+    locale: "en_US",
     type: "website"
   }
 };
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="es">
+    <html lang="en">
       <body>{children}</body>
     </html>
   );

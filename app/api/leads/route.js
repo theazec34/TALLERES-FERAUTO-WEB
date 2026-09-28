@@ -1,74 +1,87 @@
 import { NextResponse } from "next/server";
-import { buildLeadMessage, detectPriority, validateLeadPayload } from "@/lib/lead-utils";
 import {
-  makeWhatsAppWaLink,
-  sendLeadToCRM,
-  sendLeadToResend,
-  sendWhatsAppOutbound
-} from "@/lib/integrations";
-import { getClientIp, isRateLimited } from "@/lib/rate-limit";
-import { SITE_CONFIG } from "@/lib/site-config";
+  buildLeadEmailHtml,
+  buildLeadMessage,
+  detectPriority,
+  validateLeadPayload
+} from "@/lib/lead-utils";
+import { getLeadAdapters, makeWhatsAppWaLink } from "@/lib/integrations";
+import { getClientIp, getRateLimiter } from "@/lib/rate-limit";
 
-function toEmailHtml(payload, priority) {
-  return `
-    <h2>Nueva solicitud de reserva - ${SITE_CONFIG.businessName}</h2>
-    <p><strong>Prioridad:</strong> ${priority}</p>
-    <p><strong>Nombre:</strong> ${payload.nombre}</p>
-    <p><strong>Telefono:</strong> ${payload.telefono}</p>
-    <p><strong>Vehiculo:</strong> ${payload.vehiculo}</p>
-    <p><strong>Servicio:</strong> ${payload.servicio}</p>
-    <p><strong>Email:</strong> ${payload.email || "No facilitado"}</p>
-    <p><strong>Mensaje:</strong><br/>${payload.mensaje}</p>
-  `;
+const MAX_BODY_BYTES = 8_000;
+
+function deliveryStatus(result) {
+  if (result.status === "rejected") return "failed";
+  if (!result.value.configured) return "not_configured";
+  return result.value.delivered ? "delivered" : "failed";
 }
 
 export async function POST(request) {
   try {
-    const ip = getClientIp(request);
-    if (isRateLimited(ip)) {
-      return NextResponse.json({ error: "Demasiadas solicitudes. Intentalo en unos minutos." }, { status: 429 });
+    if (!request.headers.get("content-type")?.toLowerCase().includes("application/json")) {
+      return NextResponse.json({ error: "Content-Type must be application/json." }, { status: 415 });
     }
 
-    const rawPayload = await request.json();
+    const declaredLength = Number(request.headers.get("content-length") || 0);
+    if (declaredLength > MAX_BODY_BYTES) {
+      return NextResponse.json({ error: "Request body is too large." }, { status: 413 });
+    }
+
+    const ip = getClientIp(request);
+    const rateLimit = await getRateLimiter().consume(ip);
+    if (!rateLimit.allowed) {
+      return NextResponse.json(
+        { error: "Too many requests. Try again later." },
+        { status: 429, headers: { "Retry-After": String(rateLimit.retryAfterSeconds) } }
+      );
+    }
+
+    const rawBody = await request.text();
+    if (Buffer.byteLength(rawBody, "utf8") > MAX_BODY_BYTES) {
+      return NextResponse.json({ error: "Request body is too large." }, { status: 413 });
+    }
+
+    let rawPayload;
+    try {
+      rawPayload = JSON.parse(rawBody);
+    } catch {
+      return NextResponse.json({ error: "Request body must contain valid JSON." }, { status: 400 });
+    }
     const validation = validateLeadPayload(rawPayload);
     if (!validation.ok) {
       return NextResponse.json({ error: validation.error }, { status: 400 });
     }
 
     const payload = validation.payload;
-    const priority = detectPriority(payload.mensaje);
+    const priority = detectPriority(payload.message);
     const leadMessage = buildLeadMessage(payload, priority);
     const whatsappUrl = makeWhatsAppWaLink(leadMessage);
+    const adapters = getLeadAdapters();
+    const leadRecord = {
+      source: "flowpilot_web",
+      priority,
+      contact: payload,
+      receivedAt: new Date().toISOString()
+    };
 
-    const [emailResult, crmResult, whatsappBotResult] = await Promise.allSettled([
-      sendLeadToResend({
-        subject: `Nueva reserva ${priority} - ${payload.nombre}`,
-        html: toEmailHtml(payload, priority),
+    const [emailResult, crmResult] = await Promise.allSettled([
+      adapters.email.sendLead({
+        subject: `FlowPilot ${priority}-priority inquiry — ${payload.name}`,
+        html: buildLeadEmailHtml(payload, priority),
         replyTo: payload.email || undefined
       }),
-      sendLeadToCRM({
-        source: "web",
-        workshop: SITE_CONFIG.businessName,
-        priority,
-        payload,
-        createdAt: new Date().toISOString()
-      }),
-      sendWhatsAppOutbound(payload.telefono, "Gracias por contactar con Talleres Ferauto. Hemos recibido tu solicitud y te responderemos en breve.")
+      adapters.crm.sendLead(leadRecord)
     ]);
 
     return NextResponse.json({
       ok: true,
       whatsappUrl,
-      integrations: {
-        email: emailResult.status === "fulfilled" ? emailResult.value : { sent: false, reason: "email_failed" },
-        crm: crmResult.status === "fulfilled" ? crmResult.value : { sent: false, reason: "crm_failed" },
-        whatsappBot:
-          whatsappBotResult.status === "fulfilled"
-            ? whatsappBotResult.value
-            : { sent: false, reason: "whatsapp_failed" }
+      delivery: {
+        email: deliveryStatus(emailResult),
+        crm: deliveryStatus(crmResult)
       }
-    });
-  } catch (_error) {
-    return NextResponse.json({ error: "No se pudo procesar la solicitud." }, { status: 500 });
+    }, { status: 202 });
+  } catch {
+    return NextResponse.json({ error: "The inquiry could not be processed." }, { status: 500 });
   }
 }
